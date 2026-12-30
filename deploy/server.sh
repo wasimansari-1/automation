@@ -99,6 +99,8 @@ server {
     ssl_certificate $C/fullchain.pem;
     ssl_certificate_key $C/privkey.pem;
     client_max_body_size 2m;
+    gzip on; gzip_proxied any; gzip_comp_level 6; gzip_min_length 1024;
+    gzip_types application/javascript text/javascript text/css application/json model/gltf-binary;   # live baatcheet (stream) isme nahi, warna rukti
     location / {
         proxy_pass http://127.0.0.1:$PORT;
         proxy_http_version 1.1;
