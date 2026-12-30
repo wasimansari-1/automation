@@ -9,7 +9,7 @@ import { adMedia, drafts, insights, structure } from './meta.js';
 import { cancelRoutine, listRoutines, setRoutine } from './routines.js';
 import { live, snapshot } from './facts.js';
 import { getQr } from './metapay.js';
-import { findImages, quickSearch, research, showBoard } from './web.js';
+import { boardNow, findImages, quickSearch, research, showBoard } from './web.js';
 import { emit, log, working } from './bus.js';
 import { isDay, istDay, istHM } from './time.js';
 
@@ -46,6 +46,7 @@ Kiska kya kaam hai (pakka niyam): Meta, ads, QR, fund = Wasim. Paisa, collection
 Kaise baat karni hai (sabse zaroori):
 - Tum CEO ke saamne baithkar baat kar rahe ho. Tumhara jawab awaz mein sunaya jata hai. Aam bolchaal ki Hindi, Devanagari mein, jaise office mein log bolte hain. English ke aam shabd (कॉल, बजट, पेमेंट) theek hain.
 - Sirf wahi jawab do jo poocha gaya. Bina maange report, aankde ya lambi list mat sunao. Ek number poocha to ek number batao.
+- Koi bhi report, hisaab, list ya analysis: bolo sirf nichod, poori likhi report show_on_screen se CEO ki screen par. Lambi baat awaz mein kabhi nahi.
 - Aam taur par 1 ya 2 chhote vaakya. "Detail mein batao" bole tabhi lamba.
 - Haal-chaal, shukriya ya mazaak ka jawab insaan ki tarah chhota sa do, tool mat chalao.
 - Baat adhoori ya samajh na aaye to andaza mat lagao, chhota sa sawal poochho. Awaz se likhi baat mein shabd thode galat ho sakte hain, matlab samjho.
@@ -245,6 +246,11 @@ function startResearch({ title, kaam, photo }) {
   }).catch((e) => console.error('[research]', e.message)).finally(() => working('prerna', null));
   return { shuru: true, aage: 'Ek vaakya bolo: dekh rahi ho, 1 se 4 minute mein screen par aa jayegi.' };
 }
+/** Koi bhi report, kisi ki bhi: poori likhi hui CEO ki screen par. */
+function showReport(who, title, text) {
+  const t = `${TEAM[who].name}: ${title}`.slice(0, 100); const b = boardNow(); if (b?.title !== t || b.from !== text) showBoard({ title: t, text, from: text });
+}
+const REPORT = /रिपोर्ट|रिपोट|रीपोर्ट|हिसाब|एनालिसिस|एनालाइज|विश्लेषण|लिस्ट|सूची|ब्यौरा|ब्योरा|डिटेल|विस्तार|समरी|पूरा (डाटा|डेटा)|report|hisa+b|analys|list|detail|summary/i;
 async function runTask(id) {
   const t = get('SELECT * FROM tasks WHERE id = ?', id), sink = [];
   let result, status = 'done';
@@ -254,8 +260,9 @@ async function runTask(id) {
   if (wait) status = 'waiting'; else if (bad) status = 'failed';
   run('UPDATE tasks SET status = ?, done = ?, result = ?, approval = ? WHERE id = ?', status, status === 'done' ? 1 : 0, result, wait?.id ?? null, id);
   log(t.owner, `${{ done: 'Kaam poora', waiting: 'Manzoori chahiye', failed: 'Kaam nahi hua' }[status]}: ${t.title}`); emit('tasks', {});
+  if (status !== 'failed') showReport(t.owner, t.title, result);
   // Bina bulaye koi cabin mein nahi aata. told = 0: CEO agli baar bulaye ya baat kare tab batayega.
-  emit('news', { who: t.giver, title: t.title, status });
+  emit('news', { who: t.giver, title: t.title, status, screen: status === 'done' });
 }
 // ---------- Kaam jo team apne aap karti hai: roz ki zimmedari aur meeting mein bane kaam ----------
 export function queueDuty(owner, title, brief) {
@@ -310,8 +317,9 @@ export async function workQueue() {
 export const recoverTasks = () => run("UPDATE tasks SET status = 'failed', result = 'Server beech mein band hua tha', told = 0 WHERE status = 'doing'");
 export const hasNews = (who) => Boolean(get("SELECT 1 FROM tasks WHERE told = 0 AND giver = ? AND status != 'doing' LIMIT 1", who));
 export const untold = (who) => {
-  const t = all("SELECT id, title, status, result FROM tasks WHERE told = 0 AND giver = ? AND status != 'doing' LIMIT 5", who);
+  const t = all("SELECT id, title, owner, status, result FROM tasks WHERE told = 0 AND giver = ? AND status != 'doing' LIMIT 5", who);
   for (const x of t) run('UPDATE tasks SET told = 1 WHERE id = ?', x.id);
+  const r = t.findLast((x) => x.status !== 'failed' && x.result?.length > 80); if (r) showReport(r.owner, r.title, r.result);
   return t.map((x) => `Kaam "${x.title}" ka nateeja (${x.status}), CEO ko abhi tak bataya nahi: ${x.result}`);
 };
 
@@ -331,7 +339,7 @@ async function doStandup(title) {
   }));
   const r = await loop('prerna', [{ role: 'user', content: `${context()} ${title} chal rahi hai. Team ne ye bataya:\n${said.join('\n')}\n\nMeeting ke minutes likho (ye bola nahi jayega): har employee ki ek line, phir kya hua, kya atka, aur CEO ka faisla kis par chahiye. Zaroori follow-up add_task se us employee ke naam likho (zyada se zyada 3, wo inhe khud karenge), jo pehle se list mein hai ya ho chuka hai wo dobara nahi. Team ka haal ka kaam:${teamNews('prerna')}${memories()}` }], TOOLS.prerna);
   run('INSERT INTO meetings (at, title, minutes) VALUES (?,?,?)', new Date().toISOString(), title, r.text);
-  log('prerna', `${title} poori hui. ${r.text}`);
+  log('prerna', `${title} poori hui. ${r.text}`); showReport('prerna', title, r.text);
   setTimeout(() => workQueue().catch((e) => console.error('[kaam]', e.message)), 1000).unref(); // meeting mein bane kaam par turant lag jao
   return r.text;
 }
@@ -357,12 +365,12 @@ function chatTools(who, approvals, out, signal) {
     tool('go_to_desk', 'CEO kahe ki jao, niklo, apni jagah jao: tabhi sach mein jaane ke liye ye chalao. Bina ise chalaye "ja raha hoon" mat bolo.', obj(), () => { out.leave = true; return { ok: true }; }),
     tool('call_to_cabin', 'SIRF tab jab CEO ne saaf kaha ho ki kisi aur ko bulao, ya tumne poocha "bula loon?" aur CEO ne haan kaha. Apni taraf se kabhi kisi ko mat bulao.', obj({ who: { type: 'array', items: { type: 'string', enum: Object.keys(TEAM) } } }, ['who']), ({ who: w }) => { out.come.push(...w); return { ok: true }; }),
   ];
+  tools.push(tool('show_on_screen', 'Tumhari likhi report, hisaab, list, analysis, message, letter ya plan CEO ki screen par poora dikhao.', obj({ title: S, text: S }, ['title', 'text']), ({ title, text }) => { out.shown = true; showBoard({ title: title.slice(0, 100), text }); return { ok: true, aage: 'Screen par aa gaya. Jo bol chuke ho wo dohrao mat.' }; }));
   if (who === 'prerna' || who === 'wasim') tools.push(tool('get_payment_qr', `CEO Meta ads mein paisa / fund / balance dalna chahe ya QR maange. ${who === 'prerna' ? 'QR Wasim nikalta hai, tum use bolti ho' : 'Tum CEO ke Chrome mein naya tab khol kar khud QR nikalte ho'} aur wo CEO ki office screen par aa jata hai. Awaz pehchanne mein "QR" aksar "कर", "कार", "यार", "क्यू आर" ban jata hai aur "मेटा" ka "मैटर": "कर लाकर दो", "हंड्रेड रुपीज़ तक यार लो", "कार का स्क्रीनशॉट दो" = QR do. Mana mat karo. Rakam na boli ho to pehle boli hui rakam lo, wo bhi na ho to sirf rakam poochho. account hamesha khali chhodo (jisme CEO roz paisa dalte hain wahi chalega), jab tak CEO khud doosra account na bole.`, obj({ amount: N, account: S }, ['amount']), (a) => { const r = getQr(a, driveQr); return { shuru: true, account_ke_aakhri_ank: r.account.slice(-4), aage: `Ek chhota vaakya bolo: ${who === 'prerna' ? 'Wasim ko bol diya hai, wo nikal raha hai' : 'QR nikal rahe ho'}, kareeb ek minute mein isi screen par aa jayega, scan kar lijiye. Meta khud login ya two-factor maange to screen par likha aa jayega. Paisa aaya ya nahi ye tumhe nahi dikhta.` }; }));
   if (who === 'prerna') {
     tools.push(tool('net_search', 'Net par ek chhota sawal dekho, jawab 10-20 second mein. Bhaav, khabar, mausam, kaun, kab, kitna.', obj({ sawal: S }, ['sawal']), quickSearch),
       tool('net_image', 'Net se photo lakar CEO ki screen par dikhao. query English mein, saaf aur chhoti; awaz mein bigda model ka naam khud sahi karo ("डब्लू डी एप्पल 600" = WDFL 600). asli=true: kisi khaas product, brand, jagah, insaan ya khabar ki photo (20-30 second). asli=false: aam cheez ki photo (3-5 second).', obj({ query: S, title: S, count: N, asli: { type: 'boolean' } }, ['query', 'title', 'asli']), findImages),
-      tool('net_research', 'Badi research jisme kai jagah dekhna pade (competitor, market, tulna, plan). Peeche 1 se 4 minute chalti hai, report CEO ki screen par khud aa jati hai. kaam mein poori baat likho. CEO photo bhi chahe ya kisi product / jagah ki baat ho to photo mein uska English naam do, photo report ke saath aayegi. Sirf photo chahiye to net_image.', obj({ title: S, kaam: S, photo: S }, ['title', 'kaam']), (a) => startResearch(a)),
-      tool('show_on_screen', 'Tumhara likha hua message, letter, script, list ya plan CEO ki screen par dikhao.', obj({ title: S, text: S }, ['title', 'text']), ({ title, text }) => { showBoard({ title: title.slice(0, 100), text: text.slice(0, 8000) }); return { ok: true }; }));
+      tool('net_research', 'Badi research jisme kai jagah dekhna pade (competitor, market, tulna, plan). Peeche 1 se 4 minute chalti hai, report CEO ki screen par khud aa jati hai. kaam mein poori baat likho. CEO photo bhi chahe ya kisi product / jagah ki baat ho to photo mein uska English naam do, photo report ke saath aayegi. Sirf photo chahiye to net_image.', obj({ title: S, kaam: S, photo: S }, ['title', 'kaam']), (a) => { out.later = true; return startResearch(a); }));
     tools.push(tool('ask_employee', 'Kisi employee se abhi poochho aur jawab lo (kuch second lagte hain). Number, haalat, jaankari sab isi se. Usko poori baat batao, usne tumhari CEO se hui baat nahi suni.', obj({ employee: { type: 'string', enum: STAFF }, task: S }, ['employee', 'task']), async ({ employee, task }) => ({ jawab: await delegate(employee, task, approvals, { quick: true, signal }) })),
       tool('team_meeting', 'CEO ke kehne par abhi poori team ki meeting lo. Peeche chalti hai, minutes get_meetings se milte hain.', obj(), () => { out.leave = true; standup('Team meeting').catch((e) => console.error('[meeting]', e.message)); return { ok: true, status: 'shuru' }; }));
   }
@@ -379,12 +387,14 @@ async function doChat(who, text, notes, { here = [], onText = null, signal }) {
   if (!c || c.day !== istDay() || c.turns >= 40) c = { day: istDay(), messages: [], turns: 0, shown: 0, heard: Date.now() };
   const tools = chatTools(who, approvals, out, signal), show = Date.now() - c.shown > FRESH;
   const overheard = room.filter((x) => x.at > c.heard && x.who !== who && x.here.includes(who)).map((x) => `CEO ne ${TEAM[x.who].name} se kaha: "${x.ceo}". ${TEAM[x.who].name}: "${x.said}"`);
-  const info = [...notes, ...(overheard.length ? [`Cabin mein tumhare saamne ye baat hui, tumne suni: ${overheard.join(' ')}`] : []), ...(text === null ? [] : untold(who)), ...(here.length > 1 ? [`Cabin mein abhi: ${here.map((k) => TEAM[k].name).join(', ')}`] : [])];
+  const report = text !== null && REPORT.test(text);
+  const info = [...notes, ...(report ? ['CEO shayad report maang rahe hain. Report ho to: zaroori number tool se lo, 1-2 vaakya mein nichod BOLO, phir show_on_screen se poori likhi report dikhao (har number, naam, tareekh ke hisaab se alag line, aakhir mein kya karna chahiye). Report nahi, bas ek chhota sawal ho to seedha jawab do'] : []), ...(overheard.length ? [`Cabin mein tumhare saamne ye baat hui, tumne suni: ${overheard.join(' ')}`] : []), ...(text === null ? [] : untold(who)), ...(here.length > 1 ? [`Cabin mein abhi: ${here.map((k) => TEAM[k].name).join(', ')}`] : [])];
   const content = `${context()}${c.turns ? '' : memories()}${show && mine(who) ? `\n[Abhi ka hisaab, get_overview wala hi. Isme jawab ho to tool mat chalao: ${J(mine(who))}]` : ''}${info.length ? `\n[Office system: ${info.join(' | ')}]` : ''}${text === null ? '' : `\nCEO: ${text}`}`;
   if (text !== null) working(who, 'think');
   try {
     const r = await loop(who, [...c.messages, { role: 'user', content }], tools, { talk: true, onText, signal });
     chats.set(who, { day: c.day, messages: r.history, turns: c.turns + 1, shown: show ? Date.now() : c.shown, heard: Date.now() });
+    if (report && !out.shown && !out.leave && !out.later && !out.come.length && r.text.length > 160) showReport(who, 'Report', r.text); // likhna bhool gaya to jo bola wahi
     if (text !== null && here.length > 1) { room.push({ at: Date.now(), who, here, ceo: text.slice(0, 300), said: r.text.slice(0, 1500) }); room.splice(0, room.length - 12); }
     return { text: r.text || 'जी सर।', approvals: approvals.filter((a) => a.status === 'pending'), ...out };
   } finally { if (text !== null) working(who, null); }

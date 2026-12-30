@@ -12,7 +12,7 @@ const dir = process.env.VOICE_DIR || 'voices';
 const VOICES = { prerna: [31, 1.03], wasim: [33, 1.04], varun: [34, 0.97], pratham: [53, 1.05], saloni: [32, 1.03] };
 export const localReady = () => existsSync(join(dir, 'ready'));
 const cacheDir = join(config.dataDir, 'voice-cache');
-const IDLE = 5 * 60_000, MAX_CACHE = (Number(process.env.VOICE_CACHE_MB) || 150) * 1e6;
+const IDLE = (Number(process.env.VOICE_IDLE_MIN) || 5) * 60_000, MAX_CACHE = (Number(process.env.VOICE_CACHE_MB) || 150) * 1e6;
 
 let child = null, timer = null, seq = 0;
 const waiting = new Map(), inflight = new Map();

@@ -1,7 +1,7 @@
 // Sunna: browser ka SpeechRecognition. Bolna: server ki awaz (Sarvam / ElevenLabs / local), na mile to browser ki.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const canListen = Boolean(SR);
-const FEMALE = { prerna: true, saloni: true };
+const FEMALE = { prerna: true, saloni: true }, PHONE = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
 let useServer = false, run = 0, stopNow = null, voices = [], ctx = null, meter = null, buf = null;
 let meet = null, out = null;
@@ -12,13 +12,15 @@ let kind = 'browser';
 export const setServerVoice = (k) => { kind = k; useServer = k === 'eleven' || k === 'sarvam' || (k === 'local' && !hasNatural()); };
 const load = () => { voices = window.speechSynthesis?.getVoices().filter((v) => /^hi/i.test(v.lang)) ?? []; setServerVoice(kind); };
 
-const unlock = () => { if (!ctx) { ctx = new AudioContext(); meter = ctx.createAnalyser(); meter.fftSize = 512; buf = new Float32Array(512); out = ctx.createGain(); out.gain.value = meet ? 0 : 1; meter.connect(out); out.connect(ctx.destination); if (output()) ctx.setSinkId?.(output()).catch(() => {}); } if (ctx.state === 'suspended' && !held) ctx.resume(); };
+const unlock = () => { if (!ctx) { ctx = new AudioContext(); meter = ctx.createAnalyser(); meter.fftSize = 512; buf = new Float32Array(512); out = ctx.createGain(); out.gain.value = meet ? 0 : 1; meter.connect(out); out.connect(ctx.destination); if (output()) ctx.setSinkId?.(output()).catch(() => {}); } if (ctx.state !== 'running' && !held) ctx.resume().catch(() => {}); };
 let held = false, micCtx = null; // held: CEO beech mein bole, team ki awaz usi pal ruki hui hai
 /** Awaz wahin rok do / wahin se chalu karo. */
 export function freeze() { if (held) return; held = true; ctx?.suspend(); window.speechSynthesis?.pause(); }
 export function release() { if (!held) return; held = false; ctx?.resume(); window.speechSynthesis?.resume(); }
 export const isHeld = () => held;
-for (const e of ['pointerdown', 'keydown']) addEventListener(e, unlock); // browser pehle click ke baad hi awaz chalne deta hai
+let opened = false; // iPhone: browser ki awaz bhi pehle tap ke andar hi khulti hai
+const open = () => { unlock(); if (!opened && PHONE && window.speechSynthesis) { opened = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } };
+for (const e of ['pointerdown', 'touchend', 'keydown']) addEventListener(e, open); // browser pehle click ke baad hi awaz chalne deta hai
 let fake = false;
 /** Abhi kitni zor se bol rahe hain: honth isi se hilte hain. */
 export function level() {
@@ -34,14 +36,16 @@ export function stop() { release(); run++; quit.abort(); quit = new AbortControl
 const natural = () => voices.filter((v) => /natural/i.test(v.name));
 const MAN = /madhur|मधुर|आरव|अर्जुन|कुणाल|रेहान|aarav|arjun|kunal|rehaan|hemant|rishi|\bmale/i, TUNE = { prerna: [0, 1, 1.06], saloni: [1, 1.12, 1], wasim: [0, 1.04, 1.08], varun: [1, 0.88, 0.97], pratham: [2, 1.14, 1.05] };
 export const hasNatural = () => natural().length > 0;
+let spoken = false; // server ki awaz na aane par browser bol raha hai
 function browserSay(who, text) {
   return new Promise((res) => {
+    spoken = true;
     if (!window.speechSynthesis) return res();
     const u = new SpeechSynthesisUtterance(text), all = natural().length ? natural() : voices, mine = all.filter((v) => MAN.test(v.name) !== Boolean(FEMALE[who])), [n, pitch, rate] = TUNE[who];
     const v = mine[n % (mine.length || 1)] ?? all[0]; if (v) u.voice = v; u.lang = 'hi-IN';
     if (n < mine.length) u.rate = rate; else { u.pitch = pitch; u.rate = rate; }
     let left = 4000 + text.length * 160; const t = setInterval(() => { if (!held && (left -= 200) <= 0) end(); }, 200); // kuch browser "end" event nahi bhejte
-    function end() { clearInterval(t); fake = false; stopNow = null; res(); }
+    function end() { clearInterval(t); fake = spoken = false; stopNow = null; res(); }
     u.onstart = () => { fake = true; }; u.onend = u.onerror = end; stopNow = end; speechSynthesis.speak(u);
   });
 }
@@ -59,12 +63,17 @@ function edges(b) {
   const from = Math.max(0, a / b.sampleRate - 0.03); return [from, Math.min(b.duration, z / b.sampleRate + 0.06) - from];
 }
 let clock = 0; // pichhla tukda kab khatam hoga: agla theek wahin se, bina jhatke
-function play(buffer, gap) {
+async function play(buffer, gap) {
+  // Phone call ya mic ke baad browser awaz ka raasta band kar deta hai: khol kar hi bajao, na khule to false (browser ki awaz bolegi)
+  const mine = run;
+  for (let i = 0; ctx.state !== 'running' && !held && i < 15; i++) { unlock(); await new Promise((f) => setTimeout(f, 100)); }
+  if (mine !== run) return true;
+  if (ctx.state !== 'running' && !held) return false;
   return new Promise((res) => {
     const [from, len] = edges(buffer), src = ctx.createBufferSource(); src.buffer = buffer; src.connect(meter);
     const at = Math.max(ctx.currentTime + 0.01, clock + gap); clock = at + len;
-    const mineEnd = clock, t = setInterval(() => { if (!held && ctx.currentTime >= mineEnd - 0.06) end(); }, 20); src.onended = () => end(); // agla tukda thoda pehle taiyaar. Ghadi awaz ki hi, taaki beech mein rukne par bhi sahi rahe
-    let over = false; function end() { if (over) return; over = true; clearInterval(t); stopNow = null; res(); }
+    const mineEnd = clock, t = setInterval(() => { if (held) return; if (ctx.currentTime >= mineEnd - 0.06) return end(); if (ctx.state === 'running') stuck = 0; else { unlock(); if (++stuck > 150) end(); } }, 20); src.onended = () => end(); // agla tukda thoda pehle taiyaar. Ghadi awaz ki hi, taaki beech mein rukne par bhi sahi rahe
+    let over = false, stuck = 0; function end() { if (over) return; over = true; clearInterval(t); stopNow = null; res(true); }
     stopNow = () => { try { src.stop(); } catch { /* shuru nahi hua tha */ } clock = 0; end(); }; src.start(at, from, len);
   });
 }
@@ -95,7 +104,9 @@ export function speaker(who, onStart) {
       if (mine !== run) return false;
       onStart?.(i); told.push({ at: Date.now(), text: list[i].text }); told.splice(0, told.length - 8);
       if (b && meet?.includes(who)) { await fetch('/api/meet/say', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ who, text: list[i].text }) }).catch(() => {}); if (mine !== run) return false; }
-      if (b) await play(b, i ? (/[,،]\s*$/.test(list[i - 1].text) ? 0.09 : 0.24) : 0); else await browserSay(who, list[i].text);
+      const played = b && await play(b, i ? (/[,،]\s*$/.test(list[i - 1].text) ? 0.09 : 0.24) : 0);
+      if (mine !== run) return false;
+      if (!played) await browserSay(who, list[i].text);
       if (mine !== run) return false;
     }
   })();
@@ -103,10 +114,10 @@ export function speaker(who, onStart) {
 }
 export function say(who, text, onStart) { const s = speaker(who, onStart); for (const p of pieces(text)) s.push(p); return s.end(); }
 
-const PHONE = /Android|iPhone|iPad/i.test(navigator.userAgent), PAUSE = 320; // adhoora vaakya pehle chala jaye to agla tukda usi mein jud jata hai (main.jsx send)
+const PAUSE = 320; // adhoora vaakya pehle chala jaye to agla tukda usi mein jud jata hai (main.jsx send)
 /** Mic tab tak khula rehta hai jab tak band na karein. Chrome beech-beech mein khud band karta hai, isliye turant dobara khulta hai. */
-/** Bolte waqt bhi sun sakte hain? Phone par nahi: wahan mic aur speaker ek saath theek nahi chalte. */
-export const duplex = () => !PHONE && !meet;
+/** Bolte waqt bhi sun sakte hain? Phone par nahi. Browser ki apni awaz par bhi nahi: use mic se kaata nahi ja sakta, team apni hi awaz ko CEO samajhkar chup ho jati thi. */
+export const duplex = () => !PHONE && !meet && useServer && !spoken;
 // Kitni chuppi par baat poori maani jaye. Sirf naam liya ho, ya "को / और / में" par ruke hon, to CEO abhi aage bolega
 const DONE = /(^|\s)(है|हैं|हूं|हूँ|था|थी|थे|दो|करो|कर|लो|लाओ|बताओ|दिखाओ|भेजो|बनाओ|लिखो|निकालो|रुको|आओ|जाओ|हुआ|हुई|हुए|चाहिए|दीजिए|कीजिए|बताइए|गया|गई|गए|रहा|रही|रहे|होगा|होगी|करना|देना|क्या|क्यों|hai|hain|do|karo|batao|dikhao|bhejo|banao|likho|chahiye|hua|gaya|kya)[।.?!]*$/i; // vaakya poora lagta hai
 const quiet = (t) => (words(t).length >= 3 && DONE.test(t.trim()) ? 280 : /(^|\s)(को|से|का|की|के|और|तो|में|पर|कि|मेरे|मुझे|एक|ko|se|ka|ki|ke|aur|to|me|mein|par)$/i.test(t.trim()) ? 900 : words(t).length <= 2 ? 650 : 500);
@@ -131,7 +142,7 @@ export function listener({ onText, onHearing, onState, onError, speaking, onLeve
       floor = Math.min(0.03, floor + (rms - floor) * (loud ? 0.002 : 0.05)); if (loud) voiceAt = heardAt = now;
       // Team bol rahi hai aur CEO ne bolna shuru kiya (150 ms lagatar awaz): awaz usi pal ruk jati hai. Shabd na nikle to wahin se aage.
       if (loud) { if (now - lastLoud > 90) since = now; lastLoud = now; }
-      if (!held) { heldAt = 0; if (loud && playing() && now - since >= 150) { freeze(); heldAt = now; onBarge(); } else if (guard > 2 && now - calm > 60_000) { guard = Math.max(2, guard - 0.5); calm = now; } }
+      if (!held) { heldAt = 0; if (loud && duplex() && playing() && now - since >= 150) { freeze(); heldAt = now; onBarge(); } else if (guard > 2 && now - calm > 60_000) { guard = Math.max(2, guard - 0.5); calm = now; } }
       else if (heldAt && !said.trim() && now - Math.max(lastLoud, heldAt) > 900 || heldAt && !said.trim() && now - heldAt > 6000) { guard = Math.min(5, guard + 0.75); calm = now; heldAt = 0; release(); onFalse(); }
       onLevel(now - voiceAt < 160 ? Math.min(1, 0.25 + rms * 7) : 0);
       if (said.trim() && !careful() && resultAt - voiceAt < 3000 && now - voiceAt > quiet(said) && now - resultAt > (sure() ? 80 : quiet(said) < 300 ? 220 : 400)) settle();

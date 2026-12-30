@@ -67,7 +67,7 @@ if [ "$MODE" = full ]; then
   say 'Office'
   omit=(--omit=dev); [[ $OPT == *' awaz '* || -f voices/ready ]] || omit+=(--omit=optional)
   npm ci "${omit[@]}" --no-audit --no-fund --cache /tmp/office-npm && rm -rf /tmp/office-npm
-  if [[ $OPT == *' awaz '* && ! -f voices/ready ]]; then node scripts/get-voices.js small || echo 'Awaz ka model nahi aaya. Office browser ki awaz se chalega.'; fi
+  if [[ $OPT == *' awaz '* && ! -f voices/ready ]]; then S=small; [ "$(awk '/MemTotal/{print int($2/1e6)}' /proc/meminfo)" -ge 6 ] && S=; node scripts/get-voices.js $S || echo 'Awaz ka model nahi aaya. Office browser ki awaz se chalega.'; fi
   chown -R root:office "$APP" && chmod -R g+rX,o-rwx "$APP" && chown -R office:office "$APP/data" && chmod 640 .env
   if [[ $OPT == *' plan '* && ! -x data/home/.local/bin/claude ]]; then
     say 'Claude Code'

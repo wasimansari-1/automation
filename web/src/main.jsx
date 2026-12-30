@@ -228,7 +228,7 @@ function Office({ onLogout }) {
       if (b.off) { boardId.current = null; setBig(false); if (viewRef.current === 'tv') setView(before.current); return setBoard(null); }
       if (b.id !== boardId.current) { boardId.current = b.id; setFront('board'); setBig(false); } setBoard(b);
       // Pehli photo ya report aate hi nazar TV par. Phone par padhne layak bada bhi khulta hai.
-      if (shown.current !== b.id && (b.images.length || b.text)) { shown.current = b.id; if (office.current) setView('tv'); if (!office.current || innerWidth < 700) setBig(true); }
+      if (shown.current !== b.id && (b.images.length || b.text)) { shown.current = b.id; if (office.current) setView('tv'); if (!office.current || innerWidth < 700 || b.text?.length > 600) setBig(true); /* lambi report: poori ek saath padhne layak */ }
     });
     on('news', ({ who, title, status, screen }) => setToast(screen ? `"${title}" taiyaar hai, screen par dekhiye.` : `${data.team[who].name}: "${title}" ${status === 'failed' ? 'nahi ho paya' : status === 'waiting' ? 'par manzoori chahiye' : 'ho gaya'}. Bulane par batayenge.`));
     on('standup', ({ on: start }) => { for (const k of Object.keys(data.team)) if (k !== 'prerna' && office.current?.where(k) === (start ? 'desk' : 'manager')) office.current.move(k, start ? 'manager' : 'desk'); });

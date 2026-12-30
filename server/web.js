@@ -33,7 +33,7 @@ let board = null, pics = new Map(), n = 0;
 export const boardPic = (id) => pics.get(id);
 export const boardNow = () => board;
 export function closeBoard() { board = null; pics = new Map(); emit('board', { off: true }); }
-export function showBoard(b) { pics = new Map(); board = { id: ++n, images: [], links: [], ...b }; emit('board', board); return board.id; }
+export function showBoard(b) { pics = new Map(); board = { id: ++n, images: [], links: [], ...b, ...(b.text ? { text: b.text.replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').replace(/^\s*[-*]\s+/gm, '• ').trim().slice(0, 20_000) } : {}) }; emit('board', board); return board.id; }
 
 const json = async (url) => JSON.parse((await getOut(url, { accept: 'application/json', max: 3e6 })).body.toString('utf8'));
 const strip = (s) => String(s ?? '').replace(/<[^>]+>/g, '').replace(/^File:/, '').slice(0, 120);

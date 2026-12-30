@@ -49,7 +49,7 @@ async function doRoutine(r, work, wait) {
     try {
       if (r.kind === 'photo') { const x = await findImages({ query: r.brief, title: r.title, asli: true }); if (!x.mila) throw new Error('Photo nahi mili'); result = `${x.mila} photo TV par dikhayi.`; }
       else if (r.kind === 'net') result = await research(r.title, r.brief, '');
-      else { result = await work(r.owner, r.brief, sink); showBoard({ title: r.title, text: result.slice(0, 8000) }); }
+      else { result = await work(r.owner, r.brief, sink); showBoard({ title: r.title, text: result }); }
       break;
     } catch (e) { status = 'failed'; result = `Nahi ho paya: ${e.message}`; if (sink.length) break; if (!i) await new Promise((f) => setTimeout(f, wait)); }
   }

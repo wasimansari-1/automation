@@ -5,7 +5,7 @@ import { availableParallelism } from 'node:os';
 const sherpa = createRequire(import.meta.url)('sherpa-onnx-node');
 const dir = process.argv[2], f = (n) => `${dir}/${n}`;
 const tts = new sherpa.OfflineTts({
-  model: { kokoro: { model: existsSync(f('model.onnx')) ? f('model.onnx') : f('model.int8.onnx'), voices: f('voices.bin'), tokens: f('tokens.txt'), dataDir: f('espeak-ng-data'), lang: 'hi' }, numThreads: Math.min(4, availableParallelism()), provider: 'cpu', debug: 0 },
+  model: { kokoro: { model: existsSync(f('model.onnx')) ? f('model.onnx') : f('model.int8.onnx'), voices: f('voices.bin'), tokens: f('tokens.txt'), dataDir: f('espeak-ng-data'), lang: 'hi' }, numThreads: Number(process.env.TTS_THREADS) || Math.min(4, availableParallelism()), provider: 'cpu', debug: 0 },
   maxNumSentences: 1,
 });
 function wav({ samples, sampleRate }) {
