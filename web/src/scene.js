@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createScreen } from './tv.js';
@@ -42,7 +43,7 @@ const planks = (base, spread) => (x, w, h) => {
 const carpet = (l) => (x, w, h) => { x.fillStyle = `hsl(210 7% ${l}%)`; x.fillRect(0, 0, w, h); for (let i = 0; i < 9000; i++) { x.fillStyle = `hsl(210 7% ${l + (rnd() - 0.5) * 9}% / .6)`; x.fillRect(rnd() * w, rnd() * h, 2, 2); } };
 
 // ---------- Log: asli human model (Microsoft Rocketbox, MIT) ----------
-const loader = new GLTFLoader(), tl = new THREE.TextureLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), tl = new THREE.TextureLoader();
 let moves = null;
 const getMoves = () => (moves ??= Promise.all(['m', 'f'].map((s) => loader.loadAsync(`/people/moves-${s}.glb`))).then(([m, f]) => ({ m: m.animations, f: f.animations })));
 async function loadPerson(k, female) {

@@ -9,6 +9,7 @@ import { autoTypes, pending, recover, setAuto } from './actions.js';
 import { TEAM, checkClaude, getReady, recoverTasks } from './agents.js';
 import { KEYS, key, saveKeys } from './keys.js';
 import { refresh, refreshOld, snapshot } from './facts.js';
+import { finishLogin as claudeCode, startLogin } from './claudelogin.js';
 import { cancelRoutine, listRoutines } from './routines.js';
 import { SCHEDULE, start } from './scheduler.js';
 import { audioType, warmVoice, casting, castVoices, elevenVoices, sarvam, setCast, speak } from './tts.js';
@@ -29,7 +30,7 @@ app.set('trust proxy', 'loopback');
 app.use((req, res, next) => {
   res.set({
     'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'permissions-policy': 'microphone=(self), camera=(), geolocation=()',
-    'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   });
   next();
 });
@@ -120,6 +121,8 @@ app.post('/api/keys', async (req, res) => {
   const s = await refresh(); emit('snapshot', s); res.json(s);
 });
 app.post('/api/plan', async (req, res) => { await setPlan(req.body?.on === true); log('ceo', `Setup: Claude plan ${planOn() ? 'joda' : 'hataya'}`); const s = snapshot(); emit('snapshot', s); res.json(s); });
+app.post('/api/claude/login', async (req, res) => res.json(await startLogin()));
+app.post('/api/claude/code', async (req, res) => { await claudeCode(req.body?.code); log('ceo', 'Setup: Claude login hua'); const s = snapshot(); emit('snapshot', s); res.json(s); });
 app.post('/api/crm/login', async (req, res) => res.json({ url: await loginUrl(`${req.protocol}://${req.get('host')}`) }));
 app.post('/api/refresh', async (req, res) => { const s = await refresh('CEO ne kaha'); emit('snapshot', s); res.json(s); });
 

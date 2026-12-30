@@ -31,6 +31,7 @@ async function stream(path, body, onSay, signal) {
 }
 
 function Login({ onDone }) {
+  useEffect(() => { for (const f of ['moves-m', 'moves-f', 'prerna', 'wasim', 'varun', 'pratham', 'saloni', 'vikrant']) { const l = document.createElement('link'); l.rel = 'prefetch'; l.href = `/people/${f}.glb`; l.as = 'fetch'; l.crossOrigin = 'anonymous'; document.head.append(l); } }, []); // password likhte-likhte team aa jati hai
   const [pw, setPw] = useState(''), [err, setErr] = useState('');
   return <form className="login" onSubmit={async (e) => { e.preventDefault(); try { await api('login', { password: pw }); onDone(); } catch (x) { setErr(x.message); } }}>
     <h1>Chimney Solutions</h1>
@@ -103,6 +104,17 @@ function KeyForm({ f, n, k, plan, onSaved }) {
       <div className="btns"><button className="go" disabled={wait}>{wait ? 'Check ho raha hai...' : 'Jodein'}</button><button type="button" onClick={() => setOpen(false)}>Rehne dein</button>{f.link && <a href={f.link[0]} target="_blank" rel="noreferrer">{f.link[1]}</a>}</div></form>
       : <>{f.id === 'claude' && plan.can && <><button className={plan.on ? 'small' : 'small go'} disabled={wait} onClick={() => setPlan(!plan.on)}>{wait ? 'Ruko...' : plan.on ? 'Plan hatayein' : 'Mere Claude plan se jodein'}</button> </>}<button className={st === 'live' || (f.id === 'claude' && plan.can) ? 'small' : 'small go'} disabled={wait} onClick={f.login ? login : () => setOpen(true)}>{f.login ? (wait ? 'Khul raha hai...' : st === 'live' ? 'Dobara login' : 'CRM mein login karein') : f.id === 'claude' && plan.can ? 'API key se jodein' : st === 'live' ? 'Badlein' : 'Jodein'}</button>{f.login && <> <button className="small" onClick={() => setOpen(true)}>Key se jodein</button></>}{msg && <p className="err" role="alert">{msg}</p>}</>}</div></li>;
 }
+/** Phone se bhi: link kholo, code yahan paste karo. */
+function ClaudeLogin({ onSaved }) {
+  const [url, setUrl] = useState(''), [code, setCode] = useState(''), [msg, setMsg] = useState(''), [wait, setWait] = useState(false);
+  const go = (f) => async (e) => { e.preventDefault(); setWait(true); setMsg(''); try { await f(); } catch (x) { setMsg(x.message); } finally { setWait(false); } };
+  const begin = go(async () => { setCode(''); setUrl((await api('claude/login', {})).url); }), end = go(async () => { try { onSaved(await api('claude/code', { code }), 'Claude jud gaya. Ab team se baat kijiye.'); } catch (x) { setUrl(''); throw x; } });
+  return <section><h3>Claude se jodein</h3><p className="note">Team Claude se hi sochti hai. Jab tak login nahi hoga, koi jawab nahi dega.</p>
+    {!url ? <button className="go" disabled={wait} onClick={begin}>{wait ? 'Link ban raha hai...' : 'Claude mein login karein'}</button>
+      : <form onSubmit={end}><p><a className="go" href={url} target="_blank" rel="noreferrer">1. Claude ka page kholein</a></p><p className="note">Apne Claude account se Allow karein. Jo code mile use copy karke yahan dalein.</p>
+        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="2. Code yahan paste karein" aria-label="Claude ka code" autoComplete="off" /><div className="btns"><button className="go" disabled={wait || !code.trim()}>{wait ? 'Jud raha hai...' : '3. Jodein'}</button><button type="button" onClick={begin} disabled={wait}>Naya link</button></div></form>}
+    {msg && <p className="err" role="alert">{msg}</p>}</section>;
+}
 function Speaker() {
   const [d, setD] = useState([]), [v, setV] = useState(voice.output());
   useEffect(() => { const f = () => voice.outputs().then(setD, () => {}); f(); navigator.mediaDevices?.addEventListener?.('devicechange', f); return () => navigator.mediaDevices?.removeEventListener?.('devicechange', f); }, []);
@@ -112,6 +124,7 @@ function Speaker() {
 }
 function Setup({ data, setAuto, s, onSaved }) {
   return <>
+    {s.connections.claude !== 'live' && data.plan.can && <ClaudeLogin onSaved={onSaved} />}
     <section><h3>Connections</h3><ul className="plain">{FORMS.map((f) => <KeyForm key={f.id} f={f} n={s.connections} k={data.keys} plan={data.plan} onSaved={onSaved} />)}</ul></section>
     {s.connections.voice === 'eleven' && <Cast team={data.team} />}
     <Speaker />
