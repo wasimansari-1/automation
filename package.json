@@ -30,6 +30,7 @@
     "vite": "^8.4.5"
   },
   "optionalDependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "sherpa-onnx-node": "1.13.8"
   }
 }

@@ -13,7 +13,7 @@ test('bolne se pehle English aur rakam Hindi ban jati hai', () => {
 });
 test('sabki awaz banti hai aur alag hai', { skip: !localReady() && 'npm run voices nahi chala' }, async () => {
   const all = await Promise.all(['prerna', 'wasim', 'varun', 'pratham', 'saloni'].map((w) => speak(w, 'जी सर।')));
-  for (const b of all) { assert.equal(b.toString('latin1', 0, 4), 'RIFF'); assert.ok(b.length > 10_000); }
+  for (const b of all) { assert.equal(b[0], 0xff); assert.equal(b[1] & 0xe0, 0xe0); assert.ok(b.length > 3000 && b.length < 40_000); }
   assert.equal(new Set(all.map((b) => b.toString('base64'))).size, 5);
   assert.ok(existsSync(`${process.env.DATA_DIR}/voice-cache`));
   await assert.rejects(speak('prerna', '...'));

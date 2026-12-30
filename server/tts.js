@@ -74,7 +74,7 @@ async function eleven(text, voice) {
   const r = await go({ model_id: config.eleven.model, language_code: 'hi' }).catch((e) => { if (e.status === 401 || /credit/.test(e.message)) throw e; return go({ model_id: 'eleven_multilingual_v2' }); }); // plan mein naya model na ho to
   return Buffer.from(await r.arrayBuffer());
 }
-/** Ek vaakya ki awaz (cloud: mp3, local: wav). Ek baar bani awaz disk se turant milti hai. */
+/** Ek vaakya ki awaz (mp3). Ek baar bani awaz disk se turant milti hai. */
 export async function speak(who, text, signal) {
   const say = pronounce(text);
   if (!/[\p{L}\p{N}]/u.test(say)) throw new Error('bolne layak text nahi');
@@ -84,7 +84,7 @@ export async function speak(who, text, signal) {
   }
   if (!localReady()) throw new Error(trouble ?? 'Awaz set nahi hai (npm run voices)');
   const [sid, speed] = VOICES[who];
-  return stored(`v1|${sid}|${speed}|${say}`, () => synth(say, sid, speed, signal));
+  return stored(`v2|${sid}|${speed}|${say}`, () => synth(say, sid, speed, signal));
 }
 /** Local awaz ka engine pehle se chalu, taaki pehla vaakya der na kare. */
 export const warmVoice = () => { if (!config.eleven.key && !config.sarvam.key && localReady() && !child) synth('जी', ...VOICES.prerna).catch(() => {}); };
