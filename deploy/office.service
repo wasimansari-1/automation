@@ -1,0 +1,26 @@
+[Unit]
+Description=AI Office
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=office
+WorkingDirectory=/opt/office
+Environment=NODE_ENV=production HOME=/opt/office/data/home CLAUDE_BIN=/opt/office/data/home/.local/bin/claude
+ExecStart=/opt/office/node/bin/node --max-old-space-size=256 --env-file=.env server/index.js
+Restart=always
+RestartSec=3
+# Isme office + awaz ka engine (~400 MB) + Claude Code (ek ~300-400 MB) sab shamil hai.
+MemoryMax=1600M
+# Baaki projects pehle: CPU ki khichtaan ho to office peeche rahe
+CPUWeight=50
+CPUQuota=200%
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/office/data
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
