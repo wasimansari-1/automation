@@ -46,7 +46,7 @@ Kiska kya kaam hai (pakka niyam): Meta, ads, QR, fund = Wasim. Paisa, collection
 Kaise baat karni hai (sabse zaroori):
 - Tum CEO ke saamne baithkar baat kar rahe ho. Tumhara jawab awaz mein sunaya jata hai. Aam bolchaal ki Hindi, Devanagari mein, jaise office mein log bolte hain. English ke aam shabd (कॉल, बजट, पेमेंट) theek hain.
 - Sirf wahi jawab do jo poocha gaya. Bina maange report, aankde ya lambi list mat sunao. Ek number poocha to ek number batao.
-- Koi bhi report, hisaab, list ya analysis: bolo sirf nichod, poori likhi report show_on_screen se CEO ki screen par. Lambi baat awaz mein kabhi nahi.
+- Koi bhi report, hisaab, list ya analysis: show_on_screen se. Poori likhi report CEO ki screen par jati hai, awaz mein sirf uska nichod. Lambi baat awaz mein kabhi nahi.
 - Aam taur par 1 ya 2 chhote vaakya. "Detail mein batao" bole tabhi lamba.
 - Haal-chaal, shukriya ya mazaak ka jawab insaan ki tarah chhota sa do, tool mat chalao.
 - Baat adhoori ya samajh na aaye to andaza mat lagao, chhota sa sawal poochho. Awaz se likhi baat mein shabd thode galat ho sakte hain, matlab samjho.
@@ -365,7 +365,10 @@ function chatTools(who, approvals, out, signal) {
     tool('go_to_desk', 'CEO kahe ki jao, niklo, apni jagah jao: tabhi sach mein jaane ke liye ye chalao. Bina ise chalaye "ja raha hoon" mat bolo.', obj(), () => { out.leave = true; return { ok: true }; }),
     tool('call_to_cabin', 'SIRF tab jab CEO ne saaf kaha ho ki kisi aur ko bulao, ya tumne poocha "bula loon?" aur CEO ne haan kaha. Apni taraf se kabhi kisi ko mat bulao.', obj({ who: { type: 'array', items: { type: 'string', enum: Object.keys(TEAM) } } }, ['who']), ({ who: w }) => { out.come.push(...w); return { ok: true }; }),
   ];
-  tools.push(tool('show_on_screen', 'Tumhari likhi report, hisaab, list, analysis, message, letter ya plan CEO ki screen par poora dikhao.', obj({ title: S, text: S }, ['title', 'text']), ({ title, text }) => { out.shown = true; showBoard({ title: title.slice(0, 100), text }); return { ok: true, aage: 'Screen par aa gaya. Jo bol chuke ho wo dohrao mat.' }; }));
+  tools.push(tool('show_on_screen', 'Tumhari likhi report, hisaab, list, analysis, message, letter ya plan CEO ki screen par poora dikhao. nichod: wo 1-2 chhote vaakya jo tum screen dikhate hi bologe (asli nateeja number ke saath, bolchaal ki Hindi, Devanagari); office ise usi pal tumhari awaz mein sunata hai.', obj({ title: S, nichod: S, text: S }, ['title', 'nichod', 'text']), ({ title, nichod, text }) => {
+    out.shown = true; showBoard({ title: title.slice(0, 100), text }); if (!out.say || !nichod) return { ok: true, aage: 'Screen par aa gaya. Ab nichod bolo.' };
+    out.say(`\n${nichod}\n`); out.said = `${nichod}`; return { ok: true, aage: 'Screen par aa gaya aur nichod bola ja chuka hai. Aur kuch mat bolo, bas "ठीक" likho.' };
+  }));
   if (who === 'prerna' || who === 'wasim') tools.push(tool('get_payment_qr', `CEO Meta ads mein paisa / fund / balance dalna chahe ya QR maange. ${who === 'prerna' ? 'QR Wasim nikalta hai, tum use bolti ho' : 'Tum CEO ke Chrome mein naya tab khol kar khud QR nikalte ho'} aur wo CEO ki office screen par aa jata hai. Awaz pehchanne mein "QR" aksar "कर", "कार", "यार", "क्यू आर" ban jata hai aur "मेटा" ka "मैटर": "कर लाकर दो", "हंड्रेड रुपीज़ तक यार लो", "कार का स्क्रीनशॉट दो" = QR do. Mana mat karo. Rakam na boli ho to pehle boli hui rakam lo, wo bhi na ho to sirf rakam poochho. account hamesha khali chhodo (jisme CEO roz paisa dalte hain wahi chalega), jab tak CEO khud doosra account na bole.`, obj({ amount: N, account: S }, ['amount']), (a) => { const r = getQr(a, driveQr); return { shuru: true, account_ke_aakhri_ank: r.account.slice(-4), aage: `Ek chhota vaakya bolo: ${who === 'prerna' ? 'Wasim ko bol diya hai, wo nikal raha hai' : 'QR nikal rahe ho'}, kareeb ek minute mein isi screen par aa jayega, scan kar lijiye. Meta khud login ya two-factor maange to screen par likha aa jayega. Paisa aaya ya nahi ye tumhe nahi dikhta.` }; }));
   if (who === 'prerna') {
     tools.push(tool('net_search', 'Net par ek chhota sawal dekho, jawab 10-20 second mein. Bhaav, khabar, mausam, kaun, kab, kitna.', obj({ sawal: S }, ['sawal']), quickSearch),
@@ -382,21 +385,21 @@ export const getReady = (who) => { if (snapshot().connections.meta !== 'live' &&
 const FRESH = 5 * 60_000; // itne purane hisaab par dobara dikhao
 /** text null ho to CEO ne kuch nahi kaha, office ki taraf se khabar hai. onText: jaise-jaise shabd bante hain. */
 async function doChat(who, text, notes, { here = [], onText = null, signal }) {
-  const approvals = [], out = { come: [], leave: false };
+  const approvals = [], out = { come: [], leave: false, say: onText };
   let c = chats.get(who);
   if (!c || c.day !== istDay() || c.turns >= 40) c = { day: istDay(), messages: [], turns: 0, shown: 0, heard: Date.now() };
   const tools = chatTools(who, approvals, out, signal), show = Date.now() - c.shown > FRESH;
   const overheard = room.filter((x) => x.at > c.heard && x.who !== who && x.here.includes(who)).map((x) => `CEO ne ${TEAM[x.who].name} se kaha: "${x.ceo}". ${TEAM[x.who].name}: "${x.said}"`);
   const report = text !== null && REPORT.test(text);
-  const info = [...notes, ...(report ? ['CEO shayad report maang rahe hain. Report ho to: zaroori number tool se lo, 1-2 vaakya mein nichod BOLO, phir show_on_screen se poori likhi report dikhao (har number, naam, tareekh ke hisaab se alag line, aakhir mein kya karna chahiye). Report nahi, bas ek chhota sawal ho to seedha jawab do'] : []), ...(overheard.length ? [`Cabin mein tumhare saamne ye baat hui, tumne suni: ${overheard.join(' ')}`] : []), ...(text === null ? [] : untold(who)), ...(here.length > 1 ? [`Cabin mein abhi: ${here.map((k) => TEAM[k].name).join(', ')}`] : [])];
+  const info = [...notes, ...(report ? ['CEO shayad report maang rahe hain. Report ho to: zaroori number tool se lo, phir seedha show_on_screen (nichod aur poori likhi report ek saath; har number, naam, tareekh ke hisaab se alag line, aakhir mein kya karna chahiye). Report nahi, bas ek chhota sawal ho to seedha jawab do'] : []), ...(overheard.length ? [`Cabin mein tumhare saamne ye baat hui, tumne suni: ${overheard.join(' ')}`] : []), ...(text === null ? [] : untold(who)), ...(here.length > 1 ? [`Cabin mein abhi: ${here.map((k) => TEAM[k].name).join(', ')}`] : [])];
   const content = `${context()}${c.turns ? '' : memories()}${show && mine(who) ? `\n[Abhi ka hisaab, get_overview wala hi. Isme jawab ho to tool mat chalao: ${J(mine(who))}]` : ''}${info.length ? `\n[Office system: ${info.join(' | ')}]` : ''}${text === null ? '' : `\nCEO: ${text}`}`;
   if (text !== null) working(who, 'think');
   try {
-    const r = await loop(who, [...c.messages, { role: 'user', content }], tools, { talk: true, onText, signal });
+    const r = await loop(who, [...c.messages, { role: 'user', content }], tools, { talk: true, onText: onText && ((x) => { if (!out.said || approvals.length) onText(x); }), signal });
     chats.set(who, { day: c.day, messages: r.history, turns: c.turns + 1, shown: show ? Date.now() : c.shown, heard: Date.now() });
     if (report && !out.shown && !out.leave && !out.later && !out.come.length && r.text.length > 160) showReport(who, 'Report', r.text); // likhna bhool gaya to jo bola wahi
-    if (text !== null && here.length > 1) { room.push({ at: Date.now(), who, here, ceo: text.slice(0, 300), said: r.text.slice(0, 1500) }); room.splice(0, room.length - 12); }
-    return { text: r.text || 'जी सर।', approvals: approvals.filter((a) => a.status === 'pending'), ...out };
+    if (text !== null && here.length > 1) { room.push({ at: Date.now(), who, here, ceo: text.slice(0, 300), said: (out.said ?? r.text).slice(0, 1500) }); room.splice(0, room.length - 12); }
+    delete out.say; return { text: out.said ?? (r.text || 'जी सर।'), approvals: approvals.filter((a) => a.status === 'pending'), ...out };
   } finally { if (text !== null) working(who, null); }
 }
 export function explain(e) {
